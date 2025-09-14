@@ -1,14 +1,36 @@
-import { getProductByIdWithImages, getProductsByCategory, getPrimaryImageUrl, getProducts } from "@/lib/products-data"
+import { getProductByIdWithImages, getProductsByCategory, getProducts } from "@/lib/products-data"
 import ProductPageClient from "./product-page-client"
 import { Metadata } from "next"
+import { generateSlug } from "@/lib/seo-utils"
 
-// Generate static params for all product IDs
+// Extract product ID from slug (format: "id-product-name" or just "id")
+function extractProductIdFromSlug(slug: string): number | null {
+  // Check if it's just a number (old format)
+  if (/^\d+$/.test(slug)) {
+    return parseInt(slug, 10)
+  }
+  
+  // Check if it's in the format "id-product-name"
+  const match = slug.match(/^(\d+)-/)
+  return match ? parseInt(match[1], 10) : null
+}
+
+// Generate static params for all products with both ID and slug formats
 export async function generateStaticParams() {
   try {
     const products = await getProducts()
-    return products.map((product) => ({
-      id: product.id.toString(),
-    }))
+    const params = []
+    
+    // Add both old format (ID only) and new format (ID-slug)
+    products.forEach((product) => {
+      const slug = generateSlug(product.name)
+      params.push(
+        { id: product.id.toString() }, // Old format for backward compatibility
+        { id: `${product.id}-${slug}` } // New SEO-friendly format
+      )
+    })
+    
+    return params
   } catch (error) {
     console.error('Error generating static params:', error)
     // Fallback to known product IDs if fetch fails
@@ -28,99 +50,67 @@ interface ProductPageProps {
   }>
 }
 
-// Generate metadata for product pages
 export async function generateMetadata({ params }: ProductPageProps): Promise<Metadata> {
   const resolvedParams = await params
-  const productId = parseInt(resolvedParams.id)
+  const productId = extractProductIdFromSlug(resolvedParams.id)
   
+  if (!productId) {
+    return {
+      title: 'Product Not Found | DopeTech',
+      description: 'The requested product could not be found.',
+    }
+  }
+
   try {
     const product = await getProductByIdWithImages(productId)
     
     if (!product) {
       return {
-        title: 'Product Not Found - DopeTech Nepal',
-        description: 'The requested product could not be found. Browse our collection of premium tech gear.',
-        robots: {
-          index: false,
-          follow: true,
-        }
+        title: 'Product Not Found | DopeTech',
+        description: 'The requested product could not be found.',
       }
     }
 
-    const price = product.price.toLocaleString()
-    const originalPrice = product.original_price > product.price ? product.original_price.toLocaleString() : null
-    const discount = product.discount > 0 ? `${product.discount}% OFF` : null
-    
-    const title = `${product.name} - Rs ${price} | Dopetech Nepal`
-    const description = `${product.description} ${product.features?.length ? `Features: ${product.features.slice(0, 3).join(', ')}.` : ''} ${discount ? `Special offer: ${discount}` : ''} Free shipping across Nepal.`
-    
-    const imageUrl = getPrimaryImageUrl(product)
-    
     return {
-      title,
-      description,
+      title: `${product.name} | DopeTech`,
+      description: product.description || `Shop ${product.name} at DopeTech. Premium quality tech gear with fast shipping and excellent customer service.`,
       keywords: [
         product.name,
         product.category,
-        'tech gear',
-        'Nepal',
+        'gaming',
+        'tech',
+        'electronics',
         'DopeTech',
-        ...(product.features || []),
-        'free shipping',
-        'premium quality'
-      ].join(', '),
+        ...(product.features || [])
+      ],
       openGraph: {
-        title,
-        description,
+        title: `${product.name} | DopeTech`,
+        description: product.description || `Shop ${product.name} at DopeTech.`,
         type: 'website',
-        url: `https://www.dopetechnp.com/product/${product.id}`,
+        url: `https://dopetech.com/product/${resolvedParams.id}`,
         images: [
           {
-            url: imageUrl,
-            width: 1200,
-            height: 630,
+            url: product.image_url,
+            width: 800,
+            height: 600,
             alt: product.name,
           },
         ],
-        siteName: 'Dopetech Nepal',
-        locale: 'en_US',
       },
       twitter: {
         card: 'summary_large_image',
-        title,
-        description,
-        images: [imageUrl],
-        creator: '@dopetech_np',
+        title: `${product.name} | DopeTech`,
+        description: product.description || `Shop ${product.name} at DopeTech.`,
+        images: [product.image_url],
       },
       alternates: {
-        canonical: `https://www.dopetechnp.com/product/${product.id}`,
-      },
-      robots: {
-        index: true,
-        follow: true,
-        googleBot: {
-          index: true,
-          follow: true,
-          'max-video-preview': -1,
-          'max-image-preview': 'large',
-          'max-snippet': -1,
-        },
-      },
-      other: {
-        'product:price:amount': product.price.toString(),
-        'product:price:currency': 'NPR',
-        'product:availability': product.in_stock ? 'in stock' : 'out of stock',
-        'product:condition': 'new',
-        'product:retailer_item_id': product.id.toString(),
-        'product:brand': 'DopeTech Nepal',
-        'product:category': product.category,
-        'og:type': 'website',
+        canonical: `https://dopetech.com/product/${resolvedParams.id}`,
       },
     }
   } catch (error) {
     console.error('Error generating metadata:', error)
     return {
-      title: 'Product - DopeTech Nepal',
+      title: 'Product | DopeTech',
       description: 'Browse our collection of premium tech gear.',
     }
   }
@@ -128,7 +118,20 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
 
 export default async function ProductPage({ params }: ProductPageProps) {
   const resolvedParams = await params
-  const productId = parseInt(resolvedParams.id)
+  const productId = extractProductIdFromSlug(resolvedParams.id)
+  
+  if (!productId) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-center">
+          <h1 className="text-2xl font-bold mb-4">Product not found</h1>
+          <a href="/" className="bg-[#F7DD0F] text-black px-4 py-2 rounded-lg hover:bg-[#F7DD0F]/90">
+            Go back home
+          </a>
+        </div>
+      </div>
+    )
+  }
   
   try {
     const product = await getProductByIdWithImages(productId)

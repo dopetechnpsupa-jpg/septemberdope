@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { useCart } from "@/contexts/cart-context"
 import SupabaseCheckout from "@/components/supabase-checkout"
 import { type Product, getPrimaryImageUrl, getProductImageUrls } from "@/lib/products-data"
+import { generateSlug } from "@/lib/seo-utils"
 import { ProductOptionsSelector } from "@/components/product-options-selector"
 import { CartItemEditor } from "@/components/cart-item-editor"
 import { StructuredData } from "@/components/structured-data"
@@ -138,69 +139,10 @@ export default function ProductPageClient({ product, relatedProducts }: ProductP
           
           {/* Enhanced Product Images Section */}
           <div className="space-y-4 sm:space-y-6">
-            {/* Modern Main Image */}
-            <div className="relative group">
-              <div className="aspect-square w-full max-w-sm sm:max-w-md mx-auto lg:max-w-lg bg-gradient-to-br from-black/80 to-gray-900/80 rounded-3xl overflow-hidden shadow-2xl border border-[#F7DD0F]/20 hover:border-[#F7DD0F]/40 transition-all duration-700 backdrop-blur-sm">
-                <div className="relative w-full h-full">
-                  {/* Modern Loading Overlay */}
-                  {!imagesLoaded && typeof window !== 'undefined' && !sessionStorage.getItem('dopetech-returning') && (
-                    <div className="absolute inset-0 bg-black/90 backdrop-blur-md flex items-center justify-center z-10">
-                      <div className="text-center">
-                        <div className="w-16 h-16 border-4 border-[#F7DD0F] border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-                        <p className="text-[#F7DD0F] font-bold text-lg mb-2">Loading...</p>
-                        <p className="text-gray-300 text-sm">Preparing your product view</p>
-                      </div>
-                    </div>
-                  )}
-                  
-                  <img
-                    src={getProductImageUrls(product)[selectedImage] || getPrimaryImageUrl(product)}
-                    alt={product.name}
-                    className={`w-full h-full object-cover transition-all duration-700 group-hover:scale-110 group-hover:brightness-110 ${
-                      imagesLoaded ? 'opacity-100' : 'opacity-0'
-                    }`}
-                    loading={selectedImage === 0 ? "eager" : "lazy"}
-                    onLoad={() => setImagesLoaded(true)}
-                    onError={(e) => {
-                      const target = e.target as HTMLImageElement;
-                      target.src = '/placeholder-product.svg';
-                    }}
-                  />
-                  
-                  {/* Modern Gradient Overlay */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
-                  
-                  {/* Modern Navigation Arrows */}
-                  {getProductImageUrls(product).length > 1 && (
-                    <>
-                      <button
-                        onClick={() => setSelectedImage(Math.max(0, selectedImage - 1))}
-                        className="absolute left-3 top-1/2 -translate-y-1/2 bg-[#F7DD0F]/10 hover:bg-[#F7DD0F]/20 backdrop-blur-md text-white p-3 rounded-full opacity-0 group-hover:opacity-100 transition-all duration-300 hover:scale-110 border border-[#F7DD0F]/30"
-                        disabled={selectedImage === 0}
-                      >
-                        <ArrowLeft className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => setSelectedImage(Math.min(getProductImageUrls(product).length - 1, selectedImage + 1))}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 bg-[#F7DD0F]/10 hover:bg-[#F7DD0F]/20 backdrop-blur-md text-white p-3 rounded-full opacity-0 group-hover:opacity-100 transition-all duration-300 hover:scale-110 border border-[#F7DD0F]/30"
-                        disabled={selectedImage === getProductImageUrls(product).length - 1}
-                      >
-                        <ArrowRight className="w-4 h-4" />
-                      </button>
-                    </>
-                  )}
-                </div>
-                
-                {/* Modern Image Counter */}
-                <div className="absolute bottom-4 left-4 bg-black/80 backdrop-blur-md px-4 py-2 rounded-full text-white text-sm font-medium border border-[#F7DD0F]/30">
-                  {selectedImage + 1} / {getProductImageUrls(product).length}
-                </div>
-              </div>
-            </div>
-            
-            {/* Modern Thumbnail Gallery */}
-            <div className="flex justify-center">
-              <div className="grid grid-cols-4 sm:grid-cols-5 gap-3 sm:gap-4 w-full max-w-sm sm:max-w-md mx-auto lg:max-w-lg">
+            {/* Desktop Layout: Thumbnails on left, main image on right */}
+            <div className="hidden lg:flex gap-4 xl:gap-6">
+              {/* Vertical Thumbnail Gallery - Desktop Only */}
+              <div className="flex flex-col gap-3 xl:gap-4">
                 {getProductImageUrls(product).map((image, index) => (
                   <button
                     key={index}
@@ -208,7 +150,7 @@ export default function ProductPageClient({ product, relatedProducts }: ProductP
                       setSelectedImage(index)
                       setImagesLoaded(false)
                     }}
-                    className={`aspect-square rounded-2xl overflow-hidden border-2 transition-all duration-300 hover:scale-105 focus:outline-none focus:ring-2 focus:ring-[#F7DD0F]/50 group ${
+                    className={`aspect-square w-16 xl:w-20 rounded-2xl overflow-hidden border-2 transition-all duration-300 hover:scale-105 focus:outline-none focus:ring-2 focus:ring-[#F7DD0F]/50 group ${
                       selectedImage === index 
                         ? 'border-[#F7DD0F] shadow-lg ring-2 ring-[#F7DD0F]/30 scale-105 bg-gradient-to-br from-[#F7DD0F]/20 to-black/50' 
                         : 'border-[#F7DD0F]/30 hover:border-[#F7DD0F]/60 hover:shadow-md bg-gradient-to-br from-black/50 to-gray-900/50'
@@ -229,6 +171,163 @@ export default function ProductPageClient({ product, relatedProducts }: ProductP
                     )}
                   </button>
                 ))}
+              </div>
+
+              {/* Main Image - Desktop */}
+              <div className="relative group flex-1">
+                <div className="aspect-square w-full bg-gradient-to-br from-black/80 to-gray-900/80 rounded-3xl overflow-hidden shadow-2xl border border-[#F7DD0F]/20 hover:border-[#F7DD0F]/40 transition-all duration-700 backdrop-blur-sm">
+                  <div className="relative w-full h-full">
+                    {/* Modern Loading Overlay */}
+                    {!imagesLoaded && typeof window !== 'undefined' && !sessionStorage.getItem('dopetech-returning') && (
+                      <div className="absolute inset-0 bg-black/90 backdrop-blur-md flex items-center justify-center z-10">
+                        <div className="text-center">
+                          <div className="w-16 h-16 border-4 border-[#F7DD0F] border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+                          <p className="text-[#F7DD0F] font-bold text-lg mb-2">Loading...</p>
+                          <p className="text-gray-300 text-sm">Preparing your product view</p>
+                        </div>
+                      </div>
+                    )}
+                    
+                    <img
+                      src={getProductImageUrls(product)[selectedImage] || getPrimaryImageUrl(product)}
+                      alt={product.name}
+                      className={`w-full h-full object-cover transition-all duration-700 group-hover:scale-110 group-hover:brightness-110 ${
+                        imagesLoaded ? 'opacity-100' : 'opacity-0'
+                      }`}
+                      loading={selectedImage === 0 ? "eager" : "lazy"}
+                      onLoad={() => setImagesLoaded(true)}
+                      onError={(e) => {
+                        const target = e.target as HTMLImageElement;
+                        target.src = '/placeholder-product.svg';
+                      }}
+                    />
+                    
+                    {/* Modern Gradient Overlay */}
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
+                    
+                    {/* Modern Navigation Arrows */}
+                    {getProductImageUrls(product).length > 1 && (
+                      <>
+                        <button
+                          onClick={() => setSelectedImage(Math.max(0, selectedImage - 1))}
+                          className="absolute left-3 top-1/2 -translate-y-1/2 bg-[#F7DD0F]/10 hover:bg-[#F7DD0F]/20 backdrop-blur-md text-white p-3 rounded-full opacity-0 group-hover:opacity-100 transition-all duration-300 hover:scale-110 border border-[#F7DD0F]/30"
+                          disabled={selectedImage === 0}
+                        >
+                          <ArrowLeft className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => setSelectedImage(Math.min(getProductImageUrls(product).length - 1, selectedImage + 1))}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 bg-[#F7DD0F]/10 hover:bg-[#F7DD0F]/20 backdrop-blur-md text-white p-3 rounded-full opacity-0 group-hover:opacity-100 transition-all duration-300 hover:scale-110 border border-[#F7DD0F]/30"
+                          disabled={selectedImage === getProductImageUrls(product).length - 1}
+                        >
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                  
+                  {/* Modern Image Counter */}
+                  <div className="absolute bottom-4 left-4 bg-black/80 backdrop-blur-md px-4 py-2 rounded-full text-white text-sm font-medium border border-[#F7DD0F]/30">
+                    {selectedImage + 1} / {getProductImageUrls(product).length}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Mobile/Tablet Layout: Main image on top, horizontal thumbnails below */}
+            <div className="lg:hidden space-y-4 sm:space-y-6">
+              {/* Modern Main Image */}
+              <div className="relative group">
+                <div className="aspect-square w-full max-w-sm sm:max-w-md mx-auto bg-gradient-to-br from-black/80 to-gray-900/80 rounded-3xl overflow-hidden shadow-2xl border border-[#F7DD0F]/20 hover:border-[#F7DD0F]/40 transition-all duration-700 backdrop-blur-sm">
+                  <div className="relative w-full h-full">
+                    {/* Modern Loading Overlay */}
+                    {!imagesLoaded && typeof window !== 'undefined' && !sessionStorage.getItem('dopetech-returning') && (
+                      <div className="absolute inset-0 bg-black/90 backdrop-blur-md flex items-center justify-center z-10">
+                        <div className="text-center">
+                          <div className="w-16 h-16 border-4 border-[#F7DD0F] border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+                          <p className="text-[#F7DD0F] font-bold text-lg mb-2">Loading...</p>
+                          <p className="text-gray-300 text-sm">Preparing your product view</p>
+                        </div>
+                      </div>
+                    )}
+                    
+                    <img
+                      src={getProductImageUrls(product)[selectedImage] || getPrimaryImageUrl(product)}
+                      alt={product.name}
+                      className={`w-full h-full object-cover transition-all duration-700 group-hover:scale-110 group-hover:brightness-110 ${
+                        imagesLoaded ? 'opacity-100' : 'opacity-0'
+                      }`}
+                      loading={selectedImage === 0 ? "eager" : "lazy"}
+                      onLoad={() => setImagesLoaded(true)}
+                      onError={(e) => {
+                        const target = e.target as HTMLImageElement;
+                        target.src = '/placeholder-product.svg';
+                      }}
+                    />
+                    
+                    {/* Modern Gradient Overlay */}
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
+                    
+                    {/* Modern Navigation Arrows */}
+                    {getProductImageUrls(product).length > 1 && (
+                      <>
+                        <button
+                          onClick={() => setSelectedImage(Math.max(0, selectedImage - 1))}
+                          className="absolute left-3 top-1/2 -translate-y-1/2 bg-[#F7DD0F]/10 hover:bg-[#F7DD0F]/20 backdrop-blur-md text-white p-3 rounded-full opacity-0 group-hover:opacity-100 transition-all duration-300 hover:scale-110 border border-[#F7DD0F]/30"
+                          disabled={selectedImage === 0}
+                        >
+                          <ArrowLeft className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => setSelectedImage(Math.min(getProductImageUrls(product).length - 1, selectedImage + 1))}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 bg-[#F7DD0F]/10 hover:bg-[#F7DD0F]/20 backdrop-blur-md text-white p-3 rounded-full opacity-0 group-hover:opacity-100 transition-all duration-300 hover:scale-110 border border-[#F7DD0F]/30"
+                          disabled={selectedImage === getProductImageUrls(product).length - 1}
+                        >
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                  
+                  {/* Modern Image Counter */}
+                  <div className="absolute bottom-4 left-4 bg-black/80 backdrop-blur-md px-4 py-2 rounded-full text-white text-sm font-medium border border-[#F7DD0F]/30">
+                    {selectedImage + 1} / {getProductImageUrls(product).length}
+                  </div>
+                </div>
+              </div>
+              
+              {/* Modern Thumbnail Gallery - Mobile/Tablet */}
+              <div className="flex justify-center">
+                <div className="grid grid-cols-4 sm:grid-cols-5 gap-3 sm:gap-4 w-full max-w-sm sm:max-w-md mx-auto">
+                  {getProductImageUrls(product).map((image, index) => (
+                    <button
+                      key={index}
+                      onClick={() => {
+                        setSelectedImage(index)
+                        setImagesLoaded(false)
+                      }}
+                      className={`aspect-square rounded-2xl overflow-hidden border-2 transition-all duration-300 hover:scale-105 focus:outline-none focus:ring-2 focus:ring-[#F7DD0F]/50 group ${
+                        selectedImage === index 
+                          ? 'border-[#F7DD0F] shadow-lg ring-2 ring-[#F7DD0F]/30 scale-105 bg-gradient-to-br from-[#F7DD0F]/20 to-black/50' 
+                          : 'border-[#F7DD0F]/30 hover:border-[#F7DD0F]/60 hover:shadow-md bg-gradient-to-br from-black/50 to-gray-900/50'
+                      }`}
+                    >
+                      <img
+                        src={image}
+                        alt={`${product.name} ${index + 1}`}
+                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-110"
+                        loading="lazy"
+                        onError={(e) => {
+                          const target = e.target as HTMLImageElement;
+                          target.src = '/placeholder-product.svg';
+                        }}
+                      />
+                      {selectedImage === index && (
+                        <div className="absolute inset-0 bg-gradient-to-br from-[#F7DD0F]/30 to-black/50"></div>
+                      )}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           </div>
@@ -396,12 +495,16 @@ export default function ProductPageClient({ product, relatedProducts }: ProductP
             {relatedProducts.map((relatedProduct) => (
               <div
                 key={relatedProduct.id}
-                onClick={() => router.push(`/product/${relatedProduct.id}`)}
+                onClick={() => {
+                  const slug = generateSlug(relatedProduct.name)
+                  router.push(`/product/${relatedProduct.id}-${slug}`)
+                }}
                 className="bg-gradient-to-br from-black/90 to-[#F7DD0F]/10 backdrop-blur-sm rounded-3xl overflow-hidden shadow-xl hover:shadow-2xl transition-all duration-300 cursor-pointer group border border-[#F7DD0F]/20 hover:border-[#F7DD0F]/40 focus:outline-none focus:ring-2 focus:ring-[#F7DD0F]/50 active:scale-[0.98]"
                 tabIndex={0}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
-                    router.push(`/product/${relatedProduct.id}`)
+                    const slug = generateSlug(relatedProduct.name)
+                    router.push(`/product/${relatedProduct.id}-${slug}`)
                   }
                 }}
               >

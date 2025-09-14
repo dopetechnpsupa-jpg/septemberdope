@@ -40,6 +40,8 @@ export function OrdersManager() {
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null)
   const [orderDetailsOpen, setOrderDetailsOpen] = useState(false)
   const [updatingStatus, setUpdatingStatus] = useState(false)
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
+  const [orderToDelete, setOrderToDelete] = useState<{ id: number; orderIdString: string } | null>(null)
 
   // Load orders from data function
   const loadOrders = async () => {
@@ -188,43 +190,50 @@ export function OrdersManager() {
     }
   }
 
-  const handleDeleteOrder = async (orderId: number, orderIdString: string) => {
+  const handleDeleteOrder = (orderId: number, orderIdString: string) => {
+    setOrderToDelete({ id: orderId, orderIdString })
+    setDeleteConfirmOpen(true)
+  }
+
+  const confirmDeleteOrder = async () => {
+    if (!orderToDelete) return
+
     try {
-      // Show confirmation dialog
-      const confirmed = window.confirm(
-        `Are you sure you want to delete order ${orderIdString}?\n\nThis action cannot be undone and will permanently remove:\n• The order\n• All order items\n• Order history`
-      )
-      
-      if (!confirmed) {
-        return
-      }
-      
       setUpdatingStatus(true)
-      console.log(`🗑️ Deleting order ${orderId}...`)
+      console.log(`🗑️ Deleting order ${orderToDelete.id}...`)
       
       // Use client-side service instead of API route
       const { ordersClient } = await import('@/lib/orders-client')
-      await ordersClient.deleteOrder(orderId)
+      await ordersClient.deleteOrder(orderToDelete.id)
       
       console.log('✅ Order deleted successfully')
       
       // Remove the order from the local state
-      setOrders(prevOrders => prevOrders.filter(order => order.id !== orderId))
+      setOrders(prevOrders => prevOrders.filter(order => order.id !== orderToDelete.id))
       
       // Close order details if it was the deleted order
-      if (selectedOrder && selectedOrder.id === orderId) {
+      if (selectedOrder && selectedOrder.id === orderToDelete.id) {
         setOrderDetailsOpen(false)
         setSelectedOrder(null)
       }
       
       // Show success message
-      alert(`Order ${orderIdString} deleted successfully`)
+      setSuccess(`Order ${orderToDelete.orderIdString} deleted successfully`)
+      
+      // Close the confirmation dialog
+      setDeleteConfirmOpen(false)
+      setOrderToDelete(null)
     } catch (error) {
       console.error('❌ Error deleting order:', error)
-      alert(`Failed to delete order: ${error instanceof Error ? error.message : 'Unknown error'}`)
+      setError(`Failed to delete order: ${error instanceof Error ? error.message : 'Unknown error'}`)
     } finally {
       setUpdatingStatus(false)
     }
+  }
+
+  const cancelDeleteOrder = () => {
+    setDeleteConfirmOpen(false)
+    setOrderToDelete(null)
   }
 
   // Stats calculation
@@ -1181,6 +1190,60 @@ export function OrdersManager() {
                   Close
                 </Button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Dialog */}
+      {deleteConfirmOpen && orderToDelete && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-white/10 backdrop-blur-xl border border-white/20 rounded-2xl p-6 w-full max-w-md">
+            <div className="text-center mb-6">
+              <div className="w-16 h-16 bg-red-500/20 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                <Trash2 className="w-8 h-8 text-red-400" />
+              </div>
+              <h2 className="text-xl font-bold text-white mb-2">Delete Order</h2>
+              <p className="text-gray-400">
+                Are you sure you want to delete order <span className="font-semibold text-white">{orderToDelete.orderIdString}</span>?
+              </p>
+            </div>
+            
+            <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-4 mb-6">
+              <p className="text-sm text-red-400 font-medium mb-2">This action cannot be undone and will permanently remove:</p>
+              <ul className="text-sm text-red-300 space-y-1">
+                <li>• The order</li>
+                <li>• All order items</li>
+                <li>• Order history</li>
+              </ul>
+            </div>
+            
+            <div className="flex items-center justify-end space-x-4">
+              <Button
+                onClick={cancelDeleteOrder}
+                variant="outline"
+                className="border-white/20 text-white hover:bg-white/10"
+                disabled={updatingStatus}
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={confirmDeleteOrder}
+                className="bg-red-600 hover:bg-red-700 text-white"
+                disabled={updatingStatus}
+              >
+                {updatingStatus ? (
+                  <>
+                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                    Deleting...
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-4 h-4 mr-2" />
+                    Delete Order
+                  </>
+                )}
+              </Button>
             </div>
           </div>
         </div>

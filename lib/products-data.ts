@@ -901,6 +901,8 @@ export async function addProduct(productData: Omit<Product, 'id' | 'rating' | 'r
 
 export async function updateProduct(productId: number, productData: Partial<Omit<Product, 'id' | 'rating' | 'reviews'>> & { features?: string[], color?: string }): Promise<Product | null> {
   try {
+    console.log(`🔄 Updating product ${productId} with data:`, productData);
+    
     const { data, error } = await supabaseAdmin
       .from('products')
       .update({
@@ -914,20 +916,23 @@ export async function updateProduct(productId: number, productData: Partial<Omit
         color: productData.color,
         in_stock: productData.in_stock,
         discount: productData.discount,
-        is_dope_pick: productData.is_dope_pick
+        is_dope_pick: productData.is_dope_pick,
+        hidden_on_home: productData.hidden_on_home || false,
+        updated_at: new Date().toISOString()
       })
       .eq('id', productId)
       .select()
       .single();
 
     if (error) {
-      console.error('Error updating product:', error);
+      console.error('❌ Error updating product:', error);
       return null;
     }
 
+    console.log(`✅ Product ${productId} updated successfully:`, data);
     return data as unknown as Product;
   } catch (error) {
-    console.error('Error updating product:', error);
+    console.error('❌ Error updating product:', error);
     return null;
   }
 }

@@ -85,7 +85,7 @@ import { getCategories, syncCategoriesWithDatabase } from "@/lib/categories-data
 import { useCart } from "@/contexts/cart-context"
 import { supabase } from "@/lib/supabase"
 import { StructuredData } from "@/components/structured-data"
-import { generateProductUrl } from "@/lib/seo-utils"
+import { generateProductUrl, generateSlug } from "@/lib/seo-utils"
 
 // Client-side only component to prevent hydration mismatches
 const ClientOnly = ({ children, fallback = null }: { children: React.ReactNode, fallback?: React.ReactNode }) => {
@@ -1007,11 +1007,29 @@ export default function DopeTechEcommerce() {
     setCheckoutModalOpen(false)
   }
 
-  const handleProductNavigation = (productId: string) => {
+  const handleProductNavigation = (productId: string, productName?: string) => {
     setIsLoading(true) // Show loading state
     // Set flag to indicate we're navigating to a product page
     sessionStorage.setItem('dopetech-returning', 'true')
-    router.push(`/product/${productId}`)
+    
+    // Generate SEO-friendly URL
+    if (productName) {
+      // Use the product name if provided
+      const slug = generateSlug(productName)
+      const seoUrl = `/product/${productId}-${slug}`
+      router.push(seoUrl)
+    } else {
+      // Fallback: try to find product in the products array
+      const product = products.find(p => p.id === parseInt(productId))
+      if (product) {
+        const slug = generateSlug(product.name)
+        const seoUrl = `/product/${productId}-${slug}`
+        router.push(seoUrl)
+      } else {
+        // Final fallback: use ID-only URL
+        router.push(`/product/${productId}`)
+      }
+    }
     // Loading will be hidden when the new page loads
   }
 
@@ -1681,7 +1699,7 @@ export default function DopeTechEcommerce() {
                <div key={`${product.id}-${selectedCategory}`} data-product-id={product.id} className="group animate-fade-in-up hover-lift product-card-fluid scroll-animate h-full transition-all duration-300 ease-in-out" style={{ animationDelay: `${index * 0.05}s` }}>
                  <div 
                    className="relative bg-gray-800 rounded-xl overflow-hidden shadow-lg hover:shadow-2xl transition-all duration-300 border border-yellow-500/20 hover:border-yellow-500/40 cursor-pointer h-full flex flex-col"
-                   onClick={() => handleProductNavigation(product.id.toString())}
+                   onClick={() => handleProductNavigation(product.id.toString(), product.name)}
                  >
                    {/* Top Section - Image with White Background */}
                    <div className="relative aspect-[4/3] overflow-hidden bg-white flex-shrink-0">
@@ -1802,7 +1820,7 @@ export default function DopeTechEcommerce() {
                           <div
                             key={product.id}
                             className="group/item relative bg-gray-900 rounded-lg border border-[#F7DD0F]/20 overflow-hidden hover:shadow-md transition-all duration-300 hover:transform hover:scale-[1.02] hover:border-[#F7DD0F]/40 cursor-pointer"
-                            onClick={() => handleProductNavigation(product.id.toString())}
+                            onClick={() => handleProductNavigation(product.id.toString(), product.name)}
                           >
                             {/* Product Image */}
                             <div className="aspect-square bg-gray-800 relative overflow-hidden">
@@ -1889,7 +1907,7 @@ export default function DopeTechEcommerce() {
                   <div className="group relative mb-3">
                     <div 
                       className="relative bg-white rounded-xl overflow-hidden shadow-lg hover:shadow-2xl transition-all duration-300 cursor-pointer"
-                      onClick={() => handleProductNavigation(product.id.toString())}
+                      onClick={() => handleProductNavigation(product.id.toString(), product.name)}
                     >
                       {/* Full Image Section */}
                       <div className="relative aspect-square overflow-hidden bg-white max-w-full">
@@ -1987,7 +2005,7 @@ export default function DopeTechEcommerce() {
                   className="relative w-full h-full group cursor-pointer rounded-2xl overflow-hidden"
                   onClick={() => {
                     if (dopePicks[0]) {
-                      handleProductNavigation(dopePicks[0].id.toString())
+                      handleProductNavigation(dopePicks[0].id.toString(), dopePicks[0].name)
                     }
                   }}
                 >

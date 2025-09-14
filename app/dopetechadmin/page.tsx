@@ -83,6 +83,7 @@ function LoginScreen({ password, setPassword, handleLogin }: LoginScreenProps) {
 export default function AdminPage() {
   const { toast } = useToast()
   const [isAuthenticated, setIsAuthenticated] = useState(false)
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true) // Add loading state for auth check
   const [password, setPassword] = useState('')
   const [products, setProducts] = useState<Product[]>([])
   const [assets, setAssets] = useState<any[]>([])
@@ -102,6 +103,43 @@ export default function AdminPage() {
   // Dynamic categories from localStorage
   const [categories, setCategories] = useState<string[]>([])
   
+  // Check for existing admin session on component mount
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const isAdmin = localStorage.getItem('adminAuthenticated') === 'true'
+        const loginTime = localStorage.getItem('adminLoginTime')
+        
+        if (isAdmin && loginTime) {
+          const loginDate = new Date(loginTime)
+          const now = new Date()
+          const hoursSinceLogin = (now.getTime() - loginDate.getTime()) / (1000 * 60 * 60)
+          
+          // Session expires after 8 hours
+          if (hoursSinceLogin < 8) {
+            setIsAuthenticated(true)
+          } else {
+            // Session expired, clear localStorage
+            localStorage.removeItem('adminAuthenticated')
+            localStorage.removeItem('adminLoginTime')
+            setIsAuthenticated(false)
+          }
+        } else {
+          setIsAuthenticated(false)
+        }
+      } catch (error) {
+        console.error('Error checking admin session:', error)
+        setIsAuthenticated(false)
+      } finally {
+        // Always set checking auth to false after the check is complete
+        setIsCheckingAuth(false)
+      }
+    } else {
+      // If window is not available (SSR), just set checking to false
+      setIsCheckingAuth(false)
+    }
+  }, [])
+
   // Load categories from localStorage
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -171,6 +209,11 @@ export default function AdminPage() {
     if (password === ADMIN_PASSWORD) {
       setIsAuthenticated(true)
       setPassword('')
+      // Store authentication state in localStorage
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('adminAuthenticated', 'true')
+        localStorage.setItem('adminLoginTime', new Date().toISOString())
+      }
     } else {
       alert('Incorrect password')
     }
@@ -179,6 +222,11 @@ export default function AdminPage() {
   const handleLogout = () => {
     setIsAuthenticated(false)
     setPassword('')
+    // Clear authentication state from localStorage
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('adminAuthenticated')
+      localStorage.removeItem('adminLoginTime')
+    }
   }
 
   useEffect(() => {
@@ -332,6 +380,10 @@ export default function AdminPage() {
     if (!editingProduct) return
 
     try {
+      console.log('🔄 Starting product edit for ID:', editingProduct.id);
+      console.log('📝 Form data:', formData);
+      console.log('🎨 Color-feature combinations:', colorFeatureCombinations);
+
       // Get the primary image URL for the main product record
       const primaryImage = productImages.find(img => img.is_primary)
       const imageUrl = primaryImage ? primaryImage.image_url : editingProduct.image_url
@@ -346,7 +398,9 @@ export default function AdminPage() {
       const combinationFeatures = colorFeatureCombinations.map(combo => `${combo.color} + ${combo.feature}`)
       const allFeatures = [...featuresArray, ...combinationFeatures]
 
-      const updatedProduct = await updateProduct(editingProduct.id, {
+      console.log('🔧 Final features array:', allFeatures);
+
+      const updateData = {
         ...formData,
         original_price: parseFloat(formData.original_price || formData.price),
         price: parseFloat(formData.price),
@@ -355,7 +409,11 @@ export default function AdminPage() {
         color: formData.color.trim() || undefined, // Only include if not empty
         image_url: imageUrl, // Add the primary image URL
         is_dope_pick: formData.is_dope_pick
-      })
+      };
+
+      console.log('📤 Sending update data:', updateData);
+
+      const updatedProduct = await updateProduct(editingProduct.id, updateData)
 
       if (updatedProduct) {
         // Update the local products array
@@ -415,6 +473,25 @@ export default function AdminPage() {
 
   const handleEditClick = async (product: Product) => {
     setEditingProduct(product)
+    
+    // Parse color-feature combinations from existing features
+    const existingFeatures = Array.isArray(product.features) ? product.features : []
+    const colorFeatureCombos: Array<{ id: string; color: string; feature: string }> = []
+    const regularFeatures: string[] = []
+    
+    existingFeatures.forEach(feature => {
+      if (feature.includes(' + ')) {
+        const [color, featureName] = feature.split(' + ')
+        colorFeatureCombos.push({
+          id: Math.random().toString(36).substr(2, 9),
+          color: color.trim(),
+          feature: featureName.trim()
+        })
+      } else {
+        regularFeatures.push(feature)
+      }
+    })
+    
     setFormData({
       name: product.name,
       description: product.description,
@@ -422,12 +499,29 @@ export default function AdminPage() {
       price: product.price.toString(),
       category: product.category,
       color: product.color || '',
-      features: Array.isArray(product.features) ? product.features.join(', ') : '',
+      features: regularFeatures.join(', '),
       in_stock: product.in_stock,
       discount: product.discount,
       image_url: product.image_url,
       is_dope_pick: product.is_dope_pick || false
     })
+    
+    console.log('📝 Set form data for editing:', {
+      name: product.name,
+      description: product.description,
+      original_price: product.original_price.toString(),
+      price: product.price.toString(),
+      category: product.category,
+      color: product.color || '',
+      features: regularFeatures.join(', '),
+      in_stock: product.in_stock,
+      discount: product.discount,
+      image_url: product.image_url,
+      is_dope_pick: product.is_dope_pick || false
+    });
+    
+    // Set the parsed color-feature combinations
+    setColorFeatureCombinations(colorFeatureCombos)
 
     // Fetch existing images for this product
     try {
@@ -492,6 +586,7 @@ export default function AdminPage() {
     setEditingProduct(null)
     resetForm()
     setProductImages([])
+    setColorFeatureCombinations([])
   }
 
   const resetForm = () => {
@@ -569,6 +664,26 @@ export default function AdminPage() {
     outOfStock: products.filter(p => !p.in_stock).length,
     onDiscount: products.filter(p => p.discount > 0).length
   }), [products])
+
+  // Show loading state while checking authentication
+  if (isCheckingAuth) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center p-4">
+        <div className="bg-white/10 backdrop-blur-xl border border-white/20 rounded-2xl p-8 w-full max-w-md">
+          <div className="text-center">
+            <div className="w-16 h-16 bg-[#F7DD0F]/20 rounded-2xl flex items-center justify-center mx-auto mb-4">
+              <Package className="w-8 h-8 text-[#F7DD0F] animate-pulse" />
+            </div>
+            <h1 className="text-2xl font-bold text-white mb-2">DopeTech Admin</h1>
+            <p className="text-gray-400">Checking authentication...</p>
+            <div className="mt-4">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#F7DD0F] mx-auto"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   if (!isAuthenticated) {
     return <LoginScreen password={password} setPassword={setPassword} handleLogin={handleLogin} />
@@ -1075,23 +1190,10 @@ export default function AdminPage() {
                   value={formData.description}
                   onChange={(e) => setFormData({...formData, description: e.target.value})}
                   className="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-y min-h-[120px] font-mono text-sm leading-relaxed"
-                  placeholder="Enter detailed product description with proper formatting:
-
-• Use line breaks for better readability
-• Add multiple spaces for indentation
-• Include specifications, features, and details
-• Format like: 
-
-    Specifications:
-    - CPU: Intel i5 14400F
-    - RAM: 16GB DDR4
-    - Storage: 512GB SSD"
+                  placeholder="Enter product description..."
                   rows={6}
                   style={{ whiteSpace: 'pre-wrap' }}
                 />
-                <p className="text-xs text-gray-400 mt-2">
-                  💡 Tip: Use line breaks and spaces freely for better formatting. The text will preserve your spacing and formatting.
-                </p>
               </div>
               
               <div className="grid grid-cols-2 gap-4">
@@ -1239,23 +1341,10 @@ export default function AdminPage() {
                   value={formData.description}
                   onChange={(e) => setFormData({...formData, description: e.target.value})}
                   className="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-y min-h-[120px] font-mono text-sm leading-relaxed"
-                  placeholder="Enter detailed product description with proper formatting:
-
-• Use line breaks for better readability
-• Add multiple spaces for indentation
-• Include specifications, features, and details
-• Format like: 
-
-    Specifications:
-    - CPU: Intel i5 14400F
-    - RAM: 16GB DDR4
-    - Storage: 512GB SSD"
+                  placeholder="Enter product description..."
                   rows={6}
                   style={{ whiteSpace: 'pre-wrap' }}
                 />
-                <p className="text-xs text-gray-400 mt-2">
-                  💡 Tip: Use line breaks and spaces freely for better formatting. The text will preserve your spacing and formatting.
-                </p>
               </div>
               
               <div className="grid grid-cols-2 gap-4">
